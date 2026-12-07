@@ -1172,32 +1172,111 @@ end
 
 ---------------------------------------------------------------- registration
 
--- Registered at entry load, not under tern.on("window_start"): a reload re-runs
--- the entry but does not fire window_start again, so registrations made there
--- would vanish until the window itself restarted.
-tern.chrome.status(function()
+-- The label and tone both the widget and the fallback segment show. Tones are
+-- the ones Tern styles: `ok`, `warn`, `accent` and `muted`; a word of our own
+-- would only become a data attribute.
+local function phase_label()
 	local label = state.phase == STOPPED and "DSH" or ("DSH " .. state.phase)
 	if state.update ~= nil and state.update ~= "" then
 		label = label .. " ↑"
 	end
+	return label
+end
 
-	local tone = "muted"
+local function state_tone()
 	if state.phase == RUNNING then
-		tone = "success"
+		return "ok"
 	elseif state.phase == STARTING or state.phase == STOPPING or state.phase == BLOCKED then
-		tone = "warning"
+		return "warn"
 	end
+	return "muted"
+end
+
+local function phase_tone()
+	local tone = state_tone()
 	if state.update ~= nil and state.update ~= "" and state.phase ~= BLOCKED then
-		tone = "info"
+		tone = "accent"
+	end
+	return tone
+end
+
+local function version_text()
+	local installed = state.installed or "not installed"
+	if state.latest == nil then
+		return installed .. " · latest unknown"
+	end
+	return installed .. " · latest " .. state.latest
+end
+
+-- The one-line widget cannot hold the reason a port is blocked or which
+-- version is installed; its hover card can, without costing the bar any width.
+local function widget_card()
+	local rows = {
+		{ label = "State", text = state.phase, tone = state_tone() },
+	}
+
+	if state.phase == BLOCKED then
+		local held = "another program holds port " .. PORT
+		if state.holder ~= nil then
+			held = holder_label(state.holder) .. " · pid " .. (state.holder.PID or "?")
+		end
+		table.insert(rows, { label = "Port " .. PORT, text = held, tone = "error" })
 	end
 
-	return { {
-		text = label,
-		icon = "link",
-		tone = tone,
+	table.insert(rows, {
+		label = "Version",
+		text = version_text(),
+		tone = (state.update ~= nil and state.update ~= "") and "accent" or "muted",
+	})
+
+	if state.update ~= nil and state.update ~= "" then
+		table.insert(rows, {
+			label = "Update",
+			text = (state.installed or "not installed") .. " → " .. state.update,
+			tone = "accent",
+		})
+	end
+
+	return rows
+end
+
+local function widget_view()
+	return {
+		text = phase_label(),
+		tone = phase_tone(),
 		command = "plugin.dsh-web.menu",
-	} }
-end)
+		card = widget_card(),
+	}
+end
+
+-- Registered at entry load, not under tern.on("window_start"): a reload re-runs
+-- the entry but does not fire window_start again, so registrations made there
+-- would vanish until the window itself restarted.
+--
+-- The widget is the widget bar's first-class component: the user places it
+-- like Tern's own (palette › Edit widgets…), and it carries its own name, icon
+-- and hover card. A Tern that predates `tern.chrome.widget` still gets the
+-- lighter status segment, which shows in the bar's Plugin segments widget.
+if tern.chrome.widget ~= nil then
+	tern.chrome.widget("dsh", {
+		name = "DSH Web",
+		description = "DeepSeek Harness Web UI: open, restart, stop and update the server",
+		icon = "link",
+		styles = { "text" },
+		render = function()
+			return widget_view()
+		end,
+	})
+else
+	tern.chrome.status(function()
+		return { {
+			text = phase_label(),
+			icon = "link",
+			tone = phase_tone(),
+			command = "plugin.dsh-web.menu",
+		} }
+	end)
+end
 
 tern.command({
 	id = "menu",

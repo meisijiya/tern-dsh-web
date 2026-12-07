@@ -103,11 +103,19 @@ local focusedPanes = {}
 -- refreshes can still be seen.
 local refreshStates = {}
 
--- The plugin registers its commands and its status segment while it loads.
+-- The plugin registers its commands and its bottom-bar component while it
+-- loads. `widget` is the offered widget's render; `segment` is the fallback a
+-- Tern without `tern.chrome.widget` gets.
 local commands = {}
 local segment = nil
+local widget = nil
+local widgetSpec = nil
 
 local function segmentText()
+	if widget ~= nil then
+		local view = widget(nil)
+		return type(view) == "table" and view.text or ""
+	end
 	if segment == nil then
 		return ""
 	end
@@ -252,8 +260,12 @@ tern = {
 		write = function() end,
 	},
 	json = {
-		decode = function()
-			return { version = "1.2.3" }
+		decode = function(text)
+			-- The registry body carries the published version; the manifest is
+			-- read through the same decoder. Reading the version out of the
+			-- text keeps an update case from being pinned to one answer.
+			local version = type(text) == "string" and string.match(text, '"version"%s*:%s*"([^"]+)"')
+			return { version = version or "1.2.3" }
 		end,
 	},
 	kv = {
@@ -417,11 +429,20 @@ end
 -- The plugin's state is module-local, so each case loads the plugin afresh:
 -- a case that started from the phase the previous one left behind would drive
 -- the menu's other branch.
-local function loadPlugin()
+local function loadPlugin(withoutWidget)
 	commands = {}
 	segment = nil
+	widget = nil
+	widgetSpec = nil
 	tern.command = function(def)
 		table.insert(commands, def)
+	end
+	tern.chrome.widget = nil
+	if not withoutWidget then
+		tern.chrome.widget = function(_, spec)
+			widgetSpec = spec
+			widget = spec and spec.render
+		end
 	end
 	tern.chrome.status = function(fn)
 		segment = fn
@@ -844,6 +865,65 @@ for _, item in ipairs(menuItems) do
 	end
 end
 eq(webCurrent, false, "the Web UI is offered, but not as the current state")
+
+print("--- the widget bar gets a first-class widget ---")
+reset()
+eq(widgetSpec ~= nil, true, "the plugin offers a widget")
+eq(widgetSpec.name, "DSH Web", "it is named after the Web UI")
+eq(widgetSpec.icon, "link", "with the link icon")
+eq(widgetSpec.styles[1], "text", "in the text style")
+local widgetView = widgetSpec.render(nil)
+eq(widgetView.text, "DSH", "the widget says DSH while stopped")
+eq(widgetView.tone, "muted", "in the muted tone")
+eq(widgetView.command, "plugin.dsh-web.menu", "a click opens the menu")
+eq(type(widgetView.card), "table", "it has a hover card")
+eq(widgetView.card[1].label, "State", "the card starts with the state")
+eq(widgetView.card[1].text, "stopped", "which is stopped")
+contains(widgetView.card[2].text, "latest unknown", "and says the version check has not run")
+
+print("--- an available update shows on the widget and its card ---")
+reset()
+registryStatus = 200
+registryBody = '{"version":"9.9.9"}'
+kvStore["npm_global_root"] = "D:\\dev\\npm\\node_global\\node_modules"
+loadPlugin()
+runAllTimers()
+widgetView = widgetSpec.render(nil)
+contains(widgetView.text, "↑", "the widget marks the update")
+eq(widgetView.tone, "accent", "in the accent tone")
+local updateRow = nil
+for _, row in ipairs(widgetView.card) do
+	if row.label == "Update" then
+		updateRow = row
+	end
+end
+eq(updateRow ~= nil, true, "the card lists the update")
+contains(updateRow and updateRow.text or "", "9.9.9", "with the new version")
+
+print("--- a blocked port and its holder are on the card ---")
+reset()
+portStatus = 404
+holderIsForeign = true
+loadPlugin()
+runAllTimers()
+widgetView = widgetSpec.render(nil)
+eq(widgetView.tone, "warn", "the widget warns while the port is taken")
+local portRow = nil
+for _, row in ipairs(widgetView.card) do
+	if row.label == "Port 3080" then
+		portRow = row
+	end
+end
+eq(portRow ~= nil, true, "the card names the port")
+contains(portRow and portRow.text or "", "other.exe", "and the program holding it")
+
+print("--- a Tern without widgets gets the status segment instead ---")
+reset()
+loadPlugin(true)
+eq(widget, nil, "no widget was registered")
+eq(segment ~= nil, true, "the status segment was")
+eq(segment()[1].text, "DSH", "and it says DSH while stopped")
+eq(segment()[1].command, "plugin.dsh-web.menu", "a click opens the menu")
 
 print("")
 print(("%d passed, %d failed"):format(passed, failed))

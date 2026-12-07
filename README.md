@@ -3,9 +3,9 @@
 A [Tern](https://tern.build) plugin that starts the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
 Web UI on demand and opens it in a browser block.
 
-![The DSH segment in the status bar](docs/status-bar.png)
+![The DSH widget in the widget bar](docs/status-bar.png)
 
-Clicking the `DSH` segment in the bottom status bar opens a menu:
+Clicking the `DSH` widget in the bottom widget bar opens a menu:
 
 ![The menu while the server is running](docs/menu-running.png)
 
@@ -24,17 +24,18 @@ When the server is stopped, the menu offers only what applies:
 - **Stop** — stops the server and releases the port.
 - **Update to x.y.z** — stops the server, runs `npm i -g @deepseek-ai/dsh@x.y.z`,
   and starts it again on the new version. A newer version available is marked
-  with `↑` on the segment.
+  with `↑` on the widget.
 - **Up to date** — shows the installed and the latest published version.
 - **Free port 3080 and restart** — offered when something other than DSH holds
   the port. It names the process and its PID, asks before killing it, and only
   starts DSH once the port is actually free.
 
-The status line reflects what is actually listening on the port: the segment
-turns from `DSH running` back to `DSH` within seconds of the server going
-away, whether it was stopped here or died on its own. A stop in flight says
-`DSH stopping` until the processes are gone, and Restart and Stop stay
-available while it runs.
+The widget reflects what is actually listening on the port: it turns from
+`DSH running` back to `DSH` within seconds of the server going away, whether it
+was stopped here or died on its own. A stop in flight says `DSH stopping`
+until the processes are gone, and Restart and Stop stay available while it
+runs. Hovering the widget shows the phase, the installed and published
+versions, and — while the port is held — the program holding it.
 
 ## Install
 
@@ -52,6 +53,13 @@ Confirm it took:
 ```sh
 tern plugin list      # must end with "ready"
 ```
+
+The plugin offers a **DSH Web** widget. Tern shows a plugin's widget only once
+the user places it: open the widget bar's editor (palette › **Edit widgets…**,
+or the same button in Settings › Appearance) and add **DSH Web**. Until it is
+placed the plugin is still reachable as the `DSH Web…` palette command. On a
+Tern that predates `tern.chrome.widget`, the same state appears as a `DSH`
+segment in the **Plugin segments** widget instead.
 
 To remove it:
 
@@ -148,13 +156,13 @@ token gets recorded.
 
 ## Troubleshooting
 
-**The segment says `DSH blocked`.** Something other than DSH holds port 3080 —
+**The widget says `DSH blocked`.** Something other than DSH holds port 3080 —
 often a leftover helper whose parent process died, which keeps the socket and
 answers with a status that is not DSH's. The menu names the holder and offers
 **Free port 3080 and restart**; declining leaves it alone. If the holder is a
 program you are actually using, close it normally instead of killing it.
 
-**The segment said `DSH blocked` and then said `DSH running`.** That was a
+**The widget said `DSH blocked` and then said `DSH running`.** That was a
 false alarm: DSH's own server answers `404` for a moment after it binds the
 port and before its Web UI is mounted. The plugin now asks the OS who holds the
 port before it calls the port blocked, so a server that is still coming up
